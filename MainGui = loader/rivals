@@ -1,0 +1,165 @@
+-- // NOSKILL STEALTH V5.5 | INTELLIGENT NO CLIP
+-- // Created by Tryty | Features: Ground-Safe NoClip, Forced Jump, Void Respawn
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+local player = Players.LocalPlayer
+
+-- // CONFIG & SAVE
+local ConfigFile = "Noskill_V5_Config.json"
+_G.NS_STEALTH = {
+    Speed = 50,
+    Jump = 100,
+    NoClip = false,
+    InfJump = false,
+    AutoKillReset = false
+}
+
+local function Save()
+    local success, encoded = pcall(function() return HttpService:JSONEncode(_G.NS_STEALTH) end)
+    if success then writefile(ConfigFile, encoded) end
+end
+
+if isfile(ConfigFile) then 
+    pcall(function() _G.NS_STEALTH = HttpService:JSONDecode(readfile(ConfigFile)) end) 
+end
+
+-- // UI CONSTRUCTION
+local ScreenGui = Instance.new("ScreenGui", game:GetService("CoreGui"))
+local MainFrame = Instance.new("Frame", ScreenGui)
+MainFrame.Size, MainFrame.Position = UDim2.new(0, 220, 0, 360), UDim2.new(0.05, 0, 0.4, 0)
+MainFrame.BackgroundColor3, MainFrame.Active, MainFrame.Draggable = Color3.fromRGB(15, 15, 15), true, true
+Instance.new("UICorner", MainFrame)
+Instance.new("UIStroke", MainFrame).Color = Color3.fromRGB(255, 0, 0)
+
+local Title = Instance.new("TextLabel", MainFrame)
+Title.Size, Title.Text = UDim2.new(1, 0, 0, 35), "NOSKILL V5.5"
+Title.TextColor3, Title.BackgroundColor3, Title.Font = Color3.new(1, 1, 1), Color3.fromRGB(80, 0, 0), Enum.Font.GothamBold
+
+-- // MINIMIZE LOGIC
+local MinBtn = Instance.new("TextButton", MainFrame)
+MinBtn.Size, MinBtn.Position = UDim2.new(0, 30, 0, 30), UDim2.new(1, -32, 0, 2)
+MinBtn.Text, MinBtn.BackgroundColor3, MinBtn.TextColor3 = "X", Color3.fromRGB(40, 40, 40), Color3.new(1, 1, 1)
+Instance.new("UICorner", MinBtn)
+
+local isMinimized = false
+MinBtn.MouseButton1Click:Connect(function()
+    isMinimized = not isMinimized
+    MainFrame:TweenSize(isMinimized and UDim2.new(0, 220, 0, 35) or UDim2.new(0, 220, 0, 360), "Out", "Quad", 0.3, true)
+    MinBtn.Text = isMinimized and "+" or "X"
+end)
+
+local function CreateToggle(name, pos, settingKey)
+    local Btn = Instance.new("TextButton", MainFrame)
+    Btn.Size, Btn.Position = UDim2.new(0.9, 0, 0, 35), pos
+    Btn.Text, Btn.TextColor3, Btn.Font = name, Color3.new(1,1,1), Enum.Font.GothamBold
+    Instance.new("UICorner", Btn)
+    Btn.MouseButton1Click:Connect(function() _G.NS_STEALTH[settingKey] = not _G.NS_STEALTH[settingKey] end)
+    RunService.RenderStepped:Connect(function() 
+        Btn.BackgroundColor3 = _G.NS_STEALTH[settingKey] and Color3.fromRGB(200, 0, 0) or Color3.fromRGB(35, 35, 35) 
+        Btn.Visible = not isMinimized
+    end)
+end
+
+local function CreateInput(name, pos, settingKey)
+    local Box = Instance.new("TextBox", MainFrame)
+    Box.Size, Box.Position = UDim2.new(0.9, 0, 0, 30), pos
+    Box.Text = name .. ": " .. tostring(_G.NS_STEALTH[settingKey])
+    Box.BackgroundColor3, Box.TextColor3 = Color3.fromRGB(45, 45, 45), Color3.new(1, 1, 1)
+    Instance.new("UICorner", Box)
+    Box.FocusLost:Connect(function()
+        local val = tonumber(string.match(Box.Text, "%d+"))
+        if val then _G.NS_STEALTH[settingKey] = val Box.Text = name .. ": " .. val end
+    end)
+    RunService.RenderStepped:Connect(function() Box.Visible = not isMinimized end)
+end
+
+CreateToggle("NO CLIP", UDim2.new(0.05, 0, 0, 45), "NoClip")
+CreateToggle("INFINITE JUMP", UDim2.new(0.05, 0, 0, 85), "InfJump")
+CreateToggle("AUTO-KILL (VOID)", UDim2.new(0.05, 0, 0, 125), "AutoKillReset")
+CreateInput("SPEED BOOST", UDim2.new(0.05, 0, 0, 170), "Speed")
+CreateInput("JUMP BOOST", UDim2.new(0.05, 0, 0, 210), "Jump")
+
+local SaveBtn = Instance.new("TextButton", MainFrame)
+SaveBtn.Size, SaveBtn.Position = UDim2.new(0.9, 0, 0, 40), UDim2.new(0.05, 0, 0, 260)
+SaveBtn.Text, SaveBtn.BackgroundColor3, SaveBtn.TextColor3 = "SAVE CONFIG", Color3.fromRGB(0, 180, 0), Color3.new(1, 1, 1)
+Instance.new("UICorner", SaveBtn)
+SaveBtn.MouseButton1Click:Connect(Save)
+RunService.RenderStepped:Connect(function() SaveBtn.Visible = not isMinimized end)
+
+----------------------------------------------------------------
+-- // CORE LOGIC
+----------------------------------------------------------------
+
+local lastKills = 0
+RunService.Heartbeat:Connect(function()
+    if _G.NS_STEALTH.AutoKillReset then
+        local stats = player:FindFirstChild("leaderstats")
+        local kills = stats and (stats:FindFirstChild("Kills") or stats:FindFirstChild("Eliminations"))
+        if kills and kills.Value > lastKills then
+            local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                hrp.CFrame = CFrame.new(hrp.Position.X, -1000, hrp.Position.Z)
+                lastKills = kills.Value
+            end
+        elseif kills then
+            lastKills = kills.Value
+        end
+    end
+end)
+
+UserInputService.JumpRequest:Connect(function()
+    if _G.NS_STEALTH.InfJump then
+        local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum:ChangeState(Enum.HumanoidStateType.Jumping)
+            local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+            if hrp and _G.NS_STEALTH.Jump > 50 then
+                hrp.Velocity = Vector3.new(hrp.Velocity.X, _G.NS_STEALTH.Jump, hrp.Velocity.Z)
+            end
+        end
+    end
+end)
+
+local function SetupPhysics()
+    local char = player.Character or player.CharacterAdded:Wait()
+    local hrp = char:WaitForChild("HumanoidRootPart")
+    local Attachment = Instance.new("Attachment", hrp)
+    local LV = Instance.new("LinearVelocity", hrp)
+    LV.MaxForce, LV.Attachment0, LV.VelocityConstraintMode = 999999, Attachment, Enum.VelocityConstraintMode.Vector
+    return LV
+end
+
+local ForceLV = SetupPhysics()
+player.CharacterAdded:Connect(function() task.wait(1) ForceLV = SetupPhysics() end)
+
+-- // UPDATED SAFE NO CLIP
+RunService.Stepped:Connect(function()
+    if player.Character and _G.NS_STEALTH.NoClip then
+        for _, part in pairs(player.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                -- This allows you to walk through walls but NOT fall through floors
+                part.CanCollide = false
+            end
+        end
+        -- Specifically check what's below you and force floor collision back on
+        local ray = Ray.new(player.Character.HumanoidRootPart.Position, Vector3.new(0, -6, 0))
+        local hit = workspace:FindPartOnRay(ray, player.Character)
+        if hit and (hit.Name:lower():find("floor") or hit.Name:lower():find("ground") or hit.Name == "Baseplate") then
+            hit.CanCollide = true
+        end
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hrp and hum and ForceLV then
+        local moveDir = hum.MoveDirection
+        ForceLV.VectorVelocity = Vector3.new(moveDir.X * _G.NS_STEALTH.Speed, hrp.Velocity.Y, moveDir.Z * _G.NS_STEALTH.Speed)
+        ForceLV.Enabled = (moveDir.Magnitude > 0)
+    end
+end)
